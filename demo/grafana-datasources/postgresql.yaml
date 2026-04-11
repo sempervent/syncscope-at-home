@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: castdb-datasource
+    uid: castdb-datasource
+    type: grafana-postgresql-datasource
+    url: db:5432
+    database: ${POSTGRES_DB}
+    user: ${POSTGRES_USER}
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    jsonData:
+      sslmode: "disable"
+      timescaledb: true
+      searchPath: "castdb,public"

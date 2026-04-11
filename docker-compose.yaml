@@ -1,0 +1,78 @@
+# Default stack: single-node demo (e.g. one Raspberry Pi or developer laptop).
+# No Compose profile is required for the default services.
+
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16.13-ts2.26.2-oss
+    ports:
+      - "5415:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-castuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-castpassword}
+      POSTGRES_DB: ${POSTGRES_DB:-castdb}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-castuser} -d ${POSTGRES_DB:-castdb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  grafana:
+    build:
+      context: .
+      dockerfile: demo/grafana.Dockerfile
+    ports:
+      - "3015:3000"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-castdb}
+      POSTGRES_USER: ${POSTGRES_USER:-castuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-castpassword}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-secret}
+      GF_INSTALL_PLUGINS: ""
+    depends_on:
+      db:
+        condition: service_healthy
+
+  mock-ntp-a:
+    build:
+      context: ./demo/mock-ntp
+    environment:
+      LISTEN_PORT: "10123"
+      NTP_STRATUM: "2"
+      ROOT_DELAY_S: "0.002"
+      OFFSET_FUDGE_S: "0.00001"
+    ports:
+      - "10123:10123/udp"
+
+  mock-ntp-b:
+    build:
+      context: ./demo/mock-ntp
+    environment:
+      LISTEN_PORT: "10124"
+      NTP_STRATUM: "2"
+      ROOT_DELAY_S: "0.004"
+      OFFSET_FUDGE_S: "0.00025"
+    ports:
+      - "10124:10124/udp"
+
+  mock-ntp-degraded:
+    build:
+      context: ./demo/mock-ntp
+    environment:
+      LISTEN_PORT: "10125"
+      NTP_STRATUM: "16"
+      ROOT_DELAY_S: "10.0"
+      PACKET_DROP_RATE: "0.35"
+    ports:
+      - "10125:10125/udp"
+
+  mock-ntp-c:
+    profiles: ["cluster"]
+    build:
+      context: ./demo/mock-ntp
+    environment:
+      LISTEN_PORT: "10126"
+      NTP_STRATUM: "3"
+      OFFSET_FUDGE_S: "-0.0005"
+    ports:
+      - "10126:10126/udp"
