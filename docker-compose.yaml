@@ -3,7 +3,9 @@
 
 services:
   db:
-    image: timescale/timescaledb-ha:pg16.13-ts2.26.2-oss
+    build:
+      context: ./demo/db
+      dockerfile: Dockerfile
     ports:
       - "5415:5432"
     environment:
@@ -15,7 +17,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-      start_period: 15s
+      start_period: 20s
 
   grafana:
     build:
@@ -32,6 +34,24 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Continuous NTP collection + `opensampl load ntp` (see config/ntp-ingest.yaml).
+  ntp-ingest:
+    build:
+      context: .
+      dockerfile: demo/ntp-ingest/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-castuser}:${POSTGRES_PASSWORD:-castpassword}@db:5432/${POSTGRES_DB:-castdb}
+      NTP_INGEST_CONFIG: /etc/ntp-ingest/config.yaml
+      NTP_GEO_ENABLED: "${NTP_GEO_ENABLED:-true}"
+    depends_on:
+      db:
+        condition: service_healthy
+      mock-ntp-a:
+        condition: service_started
+      mock-ntp-b:
+        condition: service_started
+    restart: unless-stopped
 
   mock-ntp-a:
     build:

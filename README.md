@@ -1,6 +1,6 @@
 # syncscope-at-home
 
-Demonstration scaffold for **NTP** timing collection and visualization using the [OpenSAMPL](https://github.com/ORNL/OpenSAMPL) submodule (`./OpenSAMPL`). Application code for the NTP vendor lives in the submodule on branch `feature/ntp-probe-addition`.
+Demonstration scaffold (“appliance”) for **NTP** timing collection and visualization using the [OpenSAMPL](https://github.com/ORNL/OpenSAMPL) submodule at `./OpenSAMPL`. Vendor parsers, collectors, and load logic live in the submodule; this repo adds Docker images, Compose wiring, and default ingest configuration.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ git submodule update --init --recursive
 docker buildx bake
 ```
 
-This builds the reusable **mock NTP** image (`syncscope-mock-ntp:local`) for `linux/amd64` and `linux/arm64`.
+This builds the **demo database** image (`syncscope-demo-db:local`) and the **mock NTP** image (`syncscope-mock-ntp:local`) for `linux/amd64` and `linux/arm64`.
 
 ## Configure environment
 
@@ -38,9 +38,29 @@ docker compose up -d --build
 
 This starts:
 
-- **TimescaleDB** on `localhost:5415`
+- **PostgreSQL 16** on `localhost:5415`, from a **local image** ([`demo/db/Dockerfile`](demo/db/Dockerfile)) with **PostGIS** and **TimescaleDB** enabled (required for OpenSAMPL’s `geometry` columns and time-series usage)
 - **Grafana** on [http://localhost:3015](http://localhost:3015) (admin password from `GF_SECURITY_ADMIN_PASSWORD`)
+- **`ntp-ingest`** — waits for the DB, runs `opensampl init` (schema + bootstrap + `campus_locations` view), then loops forever: collect NTP snapshots and load them (see [`config/ntp-ingest.yaml`](config/ntp-ingest.yaml))
 - Three **mock NTP** UDP services on host ports **10123**, **10124**, **10125** (lab-only high ports; production NTP normally uses UDP **123**)
+
+### Continuous ingest (default)
+
+The default [`config/ntp-ingest.yaml`](config/ntp-ingest.yaml) targets the mock Docker services (`mock-ntp-a`, `mock-ntp-b`) and a small set of public NTP hosts (`time.apple.com`, `time.cloudflare.com`). Edit the file to enable/disable targets or change intervals. Rebuild the `ntp-ingest` image after changing the copied config, or mount a custom file:
+
+```bash
+docker compose up -d --build
+docker compose logs -f ntp-ingest
+```
+
+Geolocation runs **at metadata ingest** inside the loader (not in Grafana): **resolved IP →** [ip-api.com](http://ip-api.com) HTTP (no API key; rate-limited). Lab targets can set explicit `geolocation` in [`config/ntp-ingest.yaml`](config/ntp-ingest.yaml). Set `NTP_GEO_ENABLED=false` on the `ntp-ingest` service to skip creating `locations` rows (probes still load).
+
+### Verify the stack
+
+- **Postgres / extensions**: after the DB is healthy, run `./scripts/check-db-extensions.sh` — expect `postgis` and `timescaledb` in `pg_extension`, and a version from `PostGIS_Version()`.
+- **Ingest**: `docker compose logs -f ntp-ingest` should show collect/load cycles without repeated fatal errors.
+- **Data**: connect with the same `DATABASE_URL` as in `.env.example` and confirm rows appear in `castdb.ntp_metadata` and `castdb.probe_data` after a few minutes.
+
+If you previously ran an older demo DB **without** PostGIS, remove the old volume and recreate the cluster: `docker compose down -v`, then `docker compose up -d --build`.
 
 ### Initialize the OpenSAMPL database schema
 
@@ -89,7 +109,7 @@ uv run opensampl-collect ntp local --probe-id local-chrony --output-dir ./ntp-ou
 
 ## Grafana
 
-Open **Timing → NTP probes** (or search dashboards for `ntp-opensampl`). Select NTP probes in the variable; panels chart phase offset, jitter, stratum, and sync health from `castdb.probe_data`.
+Open **Timing → NTP probes (NTP server reference path)** (uid `ntp-opensampl`) and **Public Geospatial and Timing (Reference)** (uid `public-geospatial-dashboard`). **“Reference”** here means the OpenSAMPL reference dimension for SQL joins and variables—not a claim of GNSS truth for this NTP-only demo. Variables use **text** UUID values aligned with `probe_metadata.uuid` (varchar). Geolocation on maps comes from **`castdb.locations` / `castdb.campus_locations`** populated at metadata ingest time—panels do not call external geo APIs. Metadata JSON may be shown in **collapsed table rows** for readability. **NTP Jitter** on remote single-packet collects uses a documented delay/dispersion **estimate**; local chrony/ntpq paths can supply **measured** jitter where available.
 
 ## Cluster profile (extra mock instance)
 

@@ -1,0 +1,7 @@
+.git
+**/ntp-snapshots
+**/archive
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/*.pyc

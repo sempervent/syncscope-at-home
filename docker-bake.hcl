@@ -1,5 +1,12 @@
 group "default" {
-  targets = ["mock-ntp"]
+  targets = ["demo-db", "mock-ntp"]
+}
+
+target "demo-db" {
+  context    = "./demo/db"
+  dockerfile = "Dockerfile"
+  tags       = ["syncscope-demo-db:local"]
+  platforms  = ["linux/amd64", "linux/arm64"]
 }
 
 target "mock-ntp" {
