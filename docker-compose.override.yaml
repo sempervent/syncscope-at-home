@@ -1,0 +1,76 @@
+# Default stack: single-node demo (e.g. one Raspberry Pi or developer laptop).
+# No Compose profile is required for the default services.
+
+services:
+  db:
+    image: syncscope-demo-db:local
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}" ]
+      interval: 5s
+      retries: 5
+      start_period: 20s
+      timeout: 3s
+    restart: unless-stopped
+
+  backend:
+    build:
+      target: dev
+    volumes:
+      - ../../:/tmp/opensampl
+
+  # Continuous NTP collection + `opensampl load ntp` (see config/ntp-ingest.yaml).
+  ntp-ingest:
+    image: syncscope-ntp-ingest:local
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-castuser}:${POSTGRES_PASSWORD:-castpassword}@db:5432/${POSTGRES_DB:-castdb}
+      NTP_INGEST_CONFIG: /etc/ntp-ingest/config.yaml
+      NTP_GEO_ENABLED: "${NTP_GEO_ENABLED:-true}"
+    depends_on:
+      db:
+        condition: service_healthy
+      mock-ntp-a:
+        condition: service_started
+      mock-ntp-b:
+        condition: service_started
+    restart: unless-stopped
+    profiles: ['ingest']
+
+  mock-ntp-a:
+    image: syncscope-mock-ntp:local
+    environment:
+      LISTEN_PORT: "10123"
+      NTP_STRATUM: "2"
+      ROOT_DELAY_S: "0.002"
+      OFFSET_FUDGE_S: "0.00001"
+    ports:
+      - "10123:10123/udp"
+
+  mock-ntp-b:
+    image: syncscope-mock-ntp:local
+    environment:
+      LISTEN_PORT: "10124"
+      NTP_STRATUM: "2"
+      ROOT_DELAY_S: "0.004"
+      OFFSET_FUDGE_S: "0.00025"
+    ports:
+      - "10124:10124/udp"
+
+  mock-ntp-degraded:
+    image: syncscope-mock-ntp:local
+    environment:
+      LISTEN_PORT: "10125"
+      NTP_STRATUM: "16"
+      ROOT_DELAY_S: "10.0"
+      PACKET_DROP_RATE: "0.35"
+    ports:
+      - "10125:10125/udp"
+
+  mock-ntp-c:
+    profiles: ["cluster"]
+    image: syncscope-mock-ntp:local
+    environment:
+      LISTEN_PORT: "10126"
+      NTP_STRATUM: "3"
+      OFFSET_FUDGE_S: "-0.0005"
+    ports:
+      - "10126:10126/udp"

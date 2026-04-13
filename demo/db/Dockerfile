@@ -20,7 +20,8 @@ RUN set -eux; \
         lsb-release \
         wget \
         postgresql-16-postgis-3 \
-        postgresql-16-postgis-3-scripts; \
+        postgresql-16-postgis-3-scripts \
+        postgresql-16-cron; \
     echo "deb https://packagecloud.io/timescale/timescaledb/debian/ bookworm main" \
         > /etc/apt/sources.list.d/timescaledb.list; \
     wget -qO- https://packagecloud.io/timescale/timescaledb/gpgkey \
