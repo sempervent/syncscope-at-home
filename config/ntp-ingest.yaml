@@ -47,11 +47,19 @@ targets:
     probe_ip: time.apple.com
     probe_name: "Public NTP (time.apple.com)"
 
-  - id: time-cloudflare
+  - id: time-ornl
     enabled: true
-    host: time.cloudflare.com
+    host: time.ornl.gov
     port: 123
     timeout_seconds: 5
-    probe_id: public-time-cloudflare
-    probe_ip: time.cloudflare.com
-    probe_name: "Public NTP (time.cloudflare.com)"
+    probe_id: ornl-time
+    probe_ip: time.ornl.gov
+    probe_name: "ORNL NTP (time.ornl.gov)"
+
+  - id: tick-usnavy
+    enabled: true
+    host: tick.usno.navy.mil
+    port: 123
+    timeout_seconds: 5
+    probe_id: tick-usnavy-time
+    probe_name: "Tick NTP (tick.usno.navy.mil)"

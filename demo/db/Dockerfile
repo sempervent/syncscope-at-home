@@ -1,8 +1,4 @@
 # Debian Bookworm + PostgreSQL 16 + PostGIS + TimescaleDB for OpenSAMPL (geoalchemy2 Geometry + hypertables).
-#
-# Alpine note: timescale/timescaledb:latest-pg16 is Alpine-based; `apk add postgis` installs
-# extension files for a different PostgreSQL major (e.g. 18), so CREATE EXTENSION postgis fails
-# against the bundled server. A coherent single-major image requires Debian/apt here.
 
 FROM postgres:16-bookworm
 
@@ -11,7 +7,15 @@ USER root
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        ca-certificates \
+      ca-certificates
+
+COPY netskope.pem /usr/local/share/ca-certificates/netskope.crt
+
+RUN update-ca-certificates
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
         gnupg \
         lsb-release \
         wget \
